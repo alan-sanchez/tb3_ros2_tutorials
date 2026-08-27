@@ -39,16 +39,17 @@ class Avoider(Node):
 
         ## Create a publisher, and assign it to a member variable. The call takes a type, 
 		## topic name, and queue size.
-        self.pub = self.create_publisher(LaserScan, '/filtered_scan', 10)
+        self.pub_scan = self.create_publisher(LaserScan, '/filtered_scan', 10)
 
         ## Create a publisher, and assign it to a member variable. The call takes a type, topic name, and queue size
-        self.pub = self.create_publisher(Twist,'/cmd_vel', 1) 
+        self.pub_cmd_vel = self.create_publisher(Twist,'/cmd_vel', 1) 
         
         ## We're going to assume that the robot is pointing up the x-axis, so that
 		## any points with y coordinates further than half of the defined width (1 meter) 
         ## from the axis are not considered
         self.width = 1
         self.extent = self.width / 2.0
+        self.stop_distance = 0.5
 
         ## Log that we published something.  In ROS2, loggers are associated with nodes, and the idiom is to use the 
         ## get_logger() call to get the logger. This has functions  for each of the logging levels
@@ -101,16 +102,13 @@ class Avoider(Node):
 
         ## Substitute in the new ranges in the original message, and republish it
         msg.ranges = new_ranges
-        self.pub.publish(msg)
+        
+        delta = min(new_ranges) - self.stop_distance
 
-        closest_distance = min(new_ranges)
+        self.command.linear.x = tanh(delta) if (delta > 0.05 or delta < -0.05) else 0.0
 
-
-        if closest_distance < 0.1 and closest_distance > -0.1:
-            self.command.linear.x = 0.0
-
-        else:
-            self.command.linear.x = tanh(closest_distance)
+        self.pub_scan.publish(msg)
+        self.pub_cmd_vel.publish(self.command)
 
 ## The idiom in ROS2 is to use a function to do all of the setup and work.  This
 ## function is referenced in the setup.py file as the entry point of the node when
@@ -120,16 +118,16 @@ def main(args: Optional[List[str]] = None) -> None:
     ## Initialize rclpy.  We should do this every time.
     rclpy.init(args=args)
 
-    ## Declare object from the `ScanFilter` class
-    scan_filter = ScanFilter()
+    ## Declare object from the `Avoider` class
+    avoider = Avoider()
 
     ## The spin() call gives control over to ROS2, and it now takes a Node-derived
 	## class as a parameter.
-    rclpy.spin(scan_filter)
+    rclpy.spin(avoider)
 
     ## Make sure we shutdown everything cleanly.  This should happen, even if we don't
 	## include this line, but you should do it anyway.
-    scan_filter.destroy_node()
+    avoider.destroy_node()
     rclpy.shutdown()
 
 ## If we run the node as a script, then we're going to start here.
