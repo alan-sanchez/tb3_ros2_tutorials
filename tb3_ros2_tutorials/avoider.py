@@ -49,6 +49,8 @@ class Avoider(Node):
         ## from the axis are not considered
         self.width = 1
         self.extent = self.width / 2.0
+
+        ## We're going to assume that the robot should stop if it gets closer than 0.5 meters to an obstacle
         self.stop_distance = 0.5
 
         ## Log that we published something.  In ROS2, loggers are associated with nodes, and the idiom is to use the 
@@ -76,7 +78,7 @@ class Avoider(Node):
         ## Log that we published something.  In ROS2, loggers are associated with nodes, and
 		## the idiom is to use the get_logger() call to get the logger.  This has functions
 		## for each of the logging levels.
-        self.get_logger().info("Publishing the filtered_scan topic. Use RViz to visualize.")
+        self.get_logger().info("Publishing the filtered scan and twist messages. Use RViz to visualize.")
     
     def scan_filter_callback(self,msg: LaserScan) -> None:
         '''
@@ -102,11 +104,13 @@ class Avoider(Node):
 
         ## Substitute in the new ranges in the original message, and republish it
         msg.ranges = new_ranges
-        
-        delta = min(new_ranges) - self.stop_distance
 
+        ## Work out how far we are from the nearest obstacle, and use that to set the
+        ## linear velocity of the robot.  If we're too close, we stop.
+        delta = min(new_ranges) - self.stop_distance
         self.command.linear.x = tanh(delta) if (delta > 0.05 or delta < -0.05) else 0.0
 
+        ## Publish the filtered scan and the Twist message to control the robot's movement
         self.pub_scan.publish(msg)
         self.pub_cmd_vel.publish(self.command)
 
